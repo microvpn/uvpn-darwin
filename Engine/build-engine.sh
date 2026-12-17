@@ -96,11 +96,12 @@ EOF
         grep -v '^_uvpn_\|^_ldco_' || true)
     [ -z "$leaked" ] || { echo "engine $name: global beyond the interface: $leaked" >&2; exit 1; }
     xcrun --sdk "$sdk" libtool -static -o "$w/libUvpnEngine.a" "$w/engine.o"
-    # libssl and libcrypto share member names, harmlessly: keep the rest
+    # libssl and libcrypto share member names, and some of their members
+    # are empty on this platform, harmlessly: keep the rest
     xcrun --sdk "$sdk" libtool -static -o "$w/libOpenSSL.a" \
         "$ssl/$name/lib/libssl.a" "$ssl/$name/lib/libcrypto.a" 2>"$w/libtool.log" ||
         { cat "$w/libtool.log" >&2; exit 1; }
-    grep -v 'same member name' "$w/libtool.log" >&2 || true
+    grep -v -e 'same member name' -e 'has no symbols' "$w/libtool.log" >&2 || true
 }
 
 slice ios-arm64      iphoneos        arm64  "-mios-version-min=$MIN_IOS"           ios
