@@ -18,6 +18,7 @@ struct ManagedView: View {
     var controller: TunnelController
     var flavour: Flavour
     @State private var confirmingRemove = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var status: [String: String] {
         #if DEBUG
@@ -53,10 +54,18 @@ struct ManagedView: View {
                         .buttonStyle(LinkButtonStyle(color: Theme.danger))
                 }
             }
-            .padding(.top, 16)
-            if s.screen == "connected" || s.screen == "connecting" {
-                ConnectionView(status: controller.status, traffic: controller.traffic).padding(.top, 28)
+            // no room kept for links not shown
+            .padding(.top, s.buttons.contains("sign_out") || s.buttons.contains("remove_device") ? 16 : 0)
+            // the session fades in and out, and only it
+            let session = s.screen == "connected" || s.screen == "connecting"
+            VStack(spacing: 0) {
+                if session {
+                    ConnectionView(status: controller.status, traffic: controller.traffic)
+                        .padding(.top, Theme.session)
+                        .transition(.opacity)
+                }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: Theme.fade), value: session)
         }
         .alert(flavour.text("remove_confirm"), isPresented: $confirmingRemove) {
             Button(flavour.text("remove_confirm_ok"), role: .destructive) { host.press("remove-device") }

@@ -43,6 +43,33 @@ public enum Theme {
     static let small = Font.system(size: 12)
     static let labelFont = Font.system(size: 11, weight: .bold)
     static let mono = Font.system(size: 12, design: .monospaced)
+
+    /// How changes move, as on Windows (its gui/motion.h): a number rolls
+    /// to a new value, the session fades in, the window's height waits for
+    /// what it shows to hold still, then goes there in one move.  None with
+    /// Reduce Motion.
+    static let roll: Double = 0.4
+    static let fade: Double = 0.3
+    static let settle: Duration = .milliseconds(200)
+    static let resize: Duration = .milliseconds(200)
+
+    /// Sizes: a Mac's small window holds the connected screen with one
+    /// server unscrolled; a phone's screen has the room
+    #if os(macOS)
+    static let orb: CGFloat = 80
+    static let pill: CGFloat = 44
+    static let top: CGFloat = 16
+    static let graph: CGFloat = 48
+    static let session: CGFloat = 20
+    static let logRoom: CGFloat = 12
+    #else
+    static let orb: CGFloat = 140
+    static let pill: CGFloat = 52
+    static let top: CGFloat = 40
+    static let graph: CGFloat = 90
+    static let session: CGFloat = 28
+    static let logRoom: CGFloat = 24
+    #endif
 }
 
 extension Theme {
@@ -98,7 +125,7 @@ struct PillButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: 17, weight: .bold))
             .foregroundStyle(accent ? Theme.onAccent : Theme.text)
-            .frame(minWidth: 260, minHeight: 52)
+            .frame(minWidth: 260, minHeight: Theme.pill)
             .padding(.horizontal, 24)
             .background(accent ? Theme.accent : Theme.neutral, in: Capsule())
             .overlay(Capsule().stroke(accent ? .clear : Theme.neutralBorder, lineWidth: 1))

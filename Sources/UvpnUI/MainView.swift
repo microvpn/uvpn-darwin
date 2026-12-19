@@ -11,6 +11,9 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#endif
 import UvpnManaged
 import UvpnNet
 
@@ -20,9 +23,18 @@ public struct MainView: View {
     var flavour: Flavour
     @State private var importing = false
     @State private var showingLog = false
+    /// The window's height on a Mac: the screen's, on its way to it
+    @State private var height: CGFloat = 0
+    @State private var fitting: Task<Void, Never>?
+    /// The screen taller than the window may be: it scrolls
+    @State private var scrolls = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var answer = ""
     @State private var signIn: (url: URL, peer: String)?
     @Environment(\.openURL) private var openURL
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    #endif
 
     /// @host: managed mode's, with its @flavour.
     public init(controller: TunnelController, host: ProviderHost? = nil, flavour: Flavour = .uvpn) {
@@ -40,6 +52,38 @@ public struct MainView: View {
         }
     }
 
+    #if os(macOS)
+    /// The most the window takes: its screen's height, less a title bar;
+    /// a screen taller than that scrolls in it
+    static var room: CGFloat {
+        (NSApp.keyWindow?.screen ?? NSScreen.main).map { $0.visibleFrame.height - 28 } ?? .greatestFiniteMagnitude
+    }
+
+    /// The window to the screen's height @measured, as on Windows
+    /// (gui/window.cpp's fit), at most [room]: at once the first time;
+    /// otherwise once it has held still for Theme.settle (rows coming in,
+    /// a card opening), in one eased move
+    private func fit(_ measured: CGFloat) {
+        let h = min(measured, Self.room)
+        scrolls = measured > h
+        fitting?.cancel()
+        if height == 0 || reduceMotion {
+            height = h
+            return
+        }
+        fitting = Task { @MainActor in
+            try? await Task.sleep(for: Theme.settle)
+            let from = height, start = ContinuousClock.now
+            while !Task.isCancelled {
+                let t = min((ContinuousClock.now - start) / Theme.resize, 1), u = 1 - t
+                height = from + (h - from) * (1 - u * u * u) // cubic ease-out
+                if t >= 1 { break }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+    }
+    #endif
+
     public var body: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -48,12 +92,18 @@ public struct MainView: View {
                 } else {
                     vanilla
                 }
-                Button("Show log") { showingLog = true }
+                Button("Show log") {
+                    #if os(macOS)
+                    openWindow(id: LogView.windowID)
+                    #else
+                    showingLog = true
+                    #endif
+                }
                     .buttonStyle(LinkButtonStyle(color: Theme.dim))
-                    .padding(.vertical, 24)
+                    .padding(.vertical, Theme.logRoom)
             }
             .padding(.horizontal, 24)
-            .padding(.top, 40)
+            .padding(.top, Theme.top)
             .alert("Sign in on \(signIn?.url.host() ?? "")?",
                    isPresented: Binding(get: { signIn != nil }, set: { if !$0 { signIn = nil } }),
                    presenting: signIn) { s in
@@ -64,7 +114,21 @@ public struct MainView: View {
             }
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
+            #if os(macOS)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fit($0) }
+            #endif
         }
+        #if os(macOS)
+        // a scroll bar only when the screen is taller than the window may
+        // be (one would only flash while the window moves to its height)
+        .scrollIndicators(scrolls ? .automatic : .never)
+        // the window as tall as the screen in it (the app's
+        // .windowResizability(.contentSize)), at most the display's, as
+        // wide as the user makes it
+        .frame(minWidth: 380, maxWidth: .infinity)
+        .frame(height: height > 0 ? height : nil)
+        .onDisappear { fitting?.cancel() }
+        #endif
         .background(Theme.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
@@ -72,13 +136,22 @@ public struct MainView: View {
             controller.start()
             host?.start()
             #if DEBUG
-            showingLog = Demo.phase == "log"
+            if Demo.phase == "log" {
+                #if os(macOS)
+                openWindow(id: LogView.windowID)
+                #else
+                showingLog = true
+                #endif
+            }
             #endif
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .text]) { result in
             if case .success(let url) = result { controller.importProfile(url) }
         }
+        #if !os(macOS)
+        // macOS: a window of its own (LogView.windowID)
         .sheet(isPresented: $showingLog) { LogView(controller: controller) }
+        #endif
         .alert("Authentication", isPresented: challengeShown) {
             if case .challenge(_, let echo) = controller.prompt?.kind, echo {
                 TextField("Enter your code", text: $answer)
@@ -118,14 +191,17 @@ public struct MainView: View {
         Group {
             switch phase {
             case .noProfiles, .idle:
-                ProfilesCard(controller: controller, importing: $importing)
+                ProfilesCard(controller: controller, importing: $importing).transition(.opacity)
             case .connecting, .connected:
-                ConnectionView(status: controller.status, traffic: controller.traffic)
+                ConnectionView(status: controller.status, traffic: controller.traffic).transition(.opacity)
             case .disconnecting:
                 EmptyView()
             }
         }
-        .padding(.top, 28)
+        // the profiles and the session fade into each other, as managed mode's
+        .animation(reduceMotion ? nil : .easeOut(duration: Theme.fade),
+                   value: [.connecting, .connected].contains(phase))
+        .padding(.top, Theme.session)
     }
 
     private var challengeShown: Binding<Bool> {

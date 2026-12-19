@@ -20,7 +20,17 @@ struct UvpnApp: App {
             MainView(controller: app.controller, host: app.host, flavour: app.flavour)
         }
         #if os(macOS)
-        .defaultSize(width: 440, height: 780)
+        // its height the screen's (MainView): the connected screen with one
+        // server, unscrolled
+        .defaultSize(width: 380, height: 690)
+        .windowResizability(.contentSize)
+        #endif
+        #if os(macOS)
+        // the log in a window of its own: resized, or full screen
+        Window("Log", id: LogView.windowID) {
+            LogView(controller: app.controller)
+        }
+        .defaultSize(width: 720, height: 520)
         #endif
     }
 }
