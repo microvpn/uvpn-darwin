@@ -53,9 +53,10 @@ struct ManagedView: View {
                         .buttonStyle(LinkButtonStyle(color: Theme.danger))
                 }
             }
-            .padding(.top, 16)
+            // no room kept for links not shown
+            .padding(.top, s.buttons.contains("sign_out") || s.buttons.contains("remove_device") ? 16 : 0)
             if s.screen == "connected" || s.screen == "connecting" {
-                ConnectionView(status: controller.status, traffic: controller.traffic).padding(.top, 28)
+                ConnectionView(status: controller.status, traffic: controller.traffic).padding(.top, Theme.session)
             }
         }
         .alert(flavour.text("remove_confirm"), isPresented: $confirmingRemove) {

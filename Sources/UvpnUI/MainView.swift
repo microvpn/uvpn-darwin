@@ -11,6 +11,9 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#endif
 import UvpnManaged
 import UvpnNet
 
@@ -20,6 +23,8 @@ public struct MainView: View {
     var flavour: Flavour
     @State private var importing = false
     @State private var showingLog = false
+    /// The screen's height, which a Mac's window takes
+    @State private var height: CGFloat = 0
     @State private var answer = ""
     @State private var signIn: (url: URL, peer: String)?
     @Environment(\.openURL) private var openURL
@@ -40,6 +45,14 @@ public struct MainView: View {
         }
     }
 
+    #if os(macOS)
+    /// The most the window takes: its screen's height, less a title bar;
+    /// a screen taller than that scrolls in it
+    static var room: CGFloat {
+        (NSApp.keyWindow?.screen ?? NSScreen.main).map { $0.visibleFrame.height - 28 } ?? .greatestFiniteMagnitude
+    }
+    #endif
+
     public var body: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -50,10 +63,10 @@ public struct MainView: View {
                 }
                 Button("Show log") { showingLog = true }
                     .buttonStyle(LinkButtonStyle(color: Theme.dim))
-                    .padding(.vertical, 24)
+                    .padding(.vertical, Theme.logRoom)
             }
             .padding(.horizontal, 24)
-            .padding(.top, 40)
+            .padding(.top, Theme.top)
             .alert("Sign in on \(signIn?.url.host() ?? "")?",
                    isPresented: Binding(get: { signIn != nil }, set: { if !$0 { signIn = nil } }),
                    presenting: signIn) { s in
@@ -64,7 +77,17 @@ public struct MainView: View {
             }
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
+            #if os(macOS)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = min($0, Self.room) }
+            #endif
         }
+        #if os(macOS)
+        // the window as tall as the screen in it (the app's
+        // .windowResizability(.contentSize)), as wide as the user makes it;
+        // a display too short for it keeps the scrolling
+        .frame(minWidth: 380, maxWidth: .infinity)
+        .frame(height: height > 0 ? height : nil)
+        #endif
         .background(Theme.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
@@ -125,7 +148,7 @@ public struct MainView: View {
                 EmptyView()
             }
         }
-        .padding(.top, 28)
+        .padding(.top, Theme.session)
     }
 
     private var challengeShown: Binding<Bool> {
