@@ -23,8 +23,12 @@ public struct MainView: View {
     var flavour: Flavour
     @State private var importing = false
     @State private var showingLog = false
-    /// The screen's height, which a Mac's window takes
+    /// The window's height on a Mac: the screen's, on its way to it
     @State private var height: CGFloat = 0
+    @State private var fitting: Task<Void, Never>?
+    /// The screen taller than the window may be: it scrolls
+    @State private var scrolls = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var answer = ""
     @State private var signIn: (url: URL, peer: String)?
     @Environment(\.openURL) private var openURL
@@ -53,6 +57,30 @@ public struct MainView: View {
     /// a screen taller than that scrolls in it
     static var room: CGFloat {
         (NSApp.keyWindow?.screen ?? NSScreen.main).map { $0.visibleFrame.height - 28 } ?? .greatestFiniteMagnitude
+    }
+
+    /// The window to the screen's height @measured, as on Windows
+    /// (gui/window.cpp's fit), at most [room]: at once the first time;
+    /// otherwise once it has held still for Theme.settle (rows coming in,
+    /// a card opening), in one eased move
+    private func fit(_ measured: CGFloat) {
+        let h = min(measured, Self.room)
+        scrolls = measured > h
+        fitting?.cancel()
+        if height == 0 || reduceMotion {
+            height = h
+            return
+        }
+        fitting = Task { @MainActor in
+            try? await Task.sleep(for: Theme.settle)
+            let from = height, start = ContinuousClock.now
+            while !Task.isCancelled {
+                let t = min((ContinuousClock.now - start) / Theme.resize, 1), u = 1 - t
+                height = from + (h - from) * (1 - u * u * u) // cubic ease-out
+                if t >= 1 { break }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
     }
     #endif
 
@@ -87,15 +115,19 @@ public struct MainView: View {
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
             #if os(macOS)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = min($0, Self.room) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fit($0) }
             #endif
         }
         #if os(macOS)
+        // a scroll bar only when the screen is taller than the window may
+        // be (one would only flash while the window moves to its height)
+        .scrollIndicators(scrolls ? .automatic : .never)
         // the window as tall as the screen in it (the app's
-        // .windowResizability(.contentSize)), as wide as the user makes it;
-        // a display too short for it keeps the scrolling
+        // .windowResizability(.contentSize)), at most the display's, as
+        // wide as the user makes it
         .frame(minWidth: 380, maxWidth: .infinity)
         .frame(height: height > 0 ? height : nil)
+        .onDisappear { fitting?.cancel() }
         #endif
         .background(Theme.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -159,13 +191,16 @@ public struct MainView: View {
         Group {
             switch phase {
             case .noProfiles, .idle:
-                ProfilesCard(controller: controller, importing: $importing)
+                ProfilesCard(controller: controller, importing: $importing).transition(.opacity)
             case .connecting, .connected:
-                ConnectionView(status: controller.status, traffic: controller.traffic)
+                ConnectionView(status: controller.status, traffic: controller.traffic).transition(.opacity)
             case .disconnecting:
                 EmptyView()
             }
         }
+        // the profiles and the session fade into each other, as managed mode's
+        .animation(reduceMotion ? nil : .easeOut(duration: Theme.fade),
+                   value: [.connecting, .connected].contains(phase))
         .padding(.top, Theme.session)
     }
 
