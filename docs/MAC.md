@@ -59,6 +59,13 @@ log) shows a sample session instead, for screenshots:
 
     xcrun simctl launch booted io.uvpn.ios -demo mesh
 
+Signed, on a device, a debug build launched with `-connect NAME`
+connects profile NAME, and with `-disconnect 1` disconnects: nothing
+else outside the app can, so tests drive it that way:
+
+    xcrun devicectl device process launch --device UDID \
+        --terminate-existing io.uvpn.ios -- -connect "NAME"
+
 `FLAVOUR=DIR` builds another flavour (uvpn's docs/GUI-CONTRACT.md
 section 5): its flavour.json's `apple` object gives the bundle prefix
 (`bundle`) and, in managed mode, the provider's Objective-C class name
