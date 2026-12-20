@@ -75,6 +75,9 @@ public final class TunnelController {
         #endif
         polling = Task { [weak self] in
             await self?.load()
+            #if DEBUG
+            await self?.automate()
+            #endif
             while !Task.isCancelled {
                 await self?.poll()
                 try? await Task.sleep(for: .seconds(1))
@@ -433,3 +436,23 @@ extension TunnelController: ManagedTunnel {
         Task { try? await m.saveToPreferences() }
     }
 }
+
+#if DEBUG
+// For tests on a device, which nothing outside the app can connect:
+// launched with "-connect NAME" it connects profile NAME, with
+// "-disconnect 1" it disconnects.
+extension TunnelController {
+    func automate() async {
+        let d = UserDefaults.standard
+        if let name = d.string(forKey: "connect") {
+            guard profiles.contains(name) else { return note("test: no profile \(name)") }
+            note("test: connect \(name)")
+            selected = name
+            await connect()
+        } else if d.bool(forKey: "disconnect") {
+            note("test: disconnect")
+            await disconnect()
+        }
+    }
+}
+#endif
