@@ -58,11 +58,22 @@ targetTemplates:
     dependencies:
       - package: UvpnKit
         product: UvpnKit
+  # the package's tests, hosted by the iOS app: a device runs no others
+  DeviceTests:
+    type: bundle.unit-test
+    platform: iOS
+    dependencies:
+      - target: uvpn-ios
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
 
 targets:
   uvpn-ios:
     templates: [App]
     platform: iOS
+    scheme:
+      testTargets: [UvpnNetTests, UvpnManagedTests, UvpnKitTests]
     dependencies:
       - target: uvpn-ios-tunnel
     settings:
@@ -103,6 +114,44 @@ targets:
       properties:
         com.apple.developer.networking.networkextension: [packet-tunnel-provider]
         com.apple.security.application-groups: ["group.${FLAVOUR_BUNDLE}"]
+
+  UvpnNetTests:
+    templates: [DeviceTests]
+    sources:
+      - ../Tests/UvpnNetTests
+      - path: ../external/uvpn/test/vectors
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: UvpnKit
+        product: UvpnNet
+
+  UvpnManagedTests:
+    templates: [DeviceTests]
+    sources:
+      - ../Tests/UvpnManagedTests
+      - path: ../external/uvpn/test/vectors
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: UvpnKit
+        product: UvpnManaged
+      - package: UvpnKit
+        product: UvpnNet
+
+  UvpnKitTests:
+    templates: [DeviceTests]
+    sources:
+      - path: ../Tests/UvpnKitTests
+        excludes: [Fixtures]
+      - path: ../Tests/UvpnKitTests/Fixtures
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: UvpnKit
+        product: UvpnKit
+      - package: UvpnKit
+        product: UvpnNet
 
   uvpn-macos:
     templates: [App]

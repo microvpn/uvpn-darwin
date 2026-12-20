@@ -9,12 +9,19 @@ import Testing
 
 /// uvpn's test/vectors/@name, from the submodule.
 func vectors(_ name: String) throws -> [[String: Any]] {
+    #if SWIFT_PACKAGE
     let url = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("external/uvpn/test/vectors/\(name)")
+    #else
+    // on a device, from the test bundle the app hosts
+    let url = Bundle(for: Vectors.self).url(forResource: name, withExtension: nil, subdirectory: "vectors")!
+    #endif
     let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
     return json["cases"] as! [[String: Any]]
 }
+
+private final class Vectors {}
 
 func bytes(hex: String) -> [UInt8] {
     var out: [UInt8] = []

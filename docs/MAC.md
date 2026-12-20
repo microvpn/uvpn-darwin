@@ -66,6 +66,10 @@ else outside the app can, so tests drive it that way:
     xcrun devicectl device process launch --device UDID \
         --terminate-existing io.uvpn.ios -- -connect "NAME"
 
+The package's tests also run on a device, hosted by the iOS app (a
+device runs no other), with `xcodebuild test -scheme uvpn-ios
+-destination id=UDID` and the signing settings.
+
 `FLAVOUR=DIR` builds another flavour (uvpn's docs/GUI-CONTRACT.md
 section 5): its flavour.json's `apple` object gives the bundle prefix
 (`bundle`) and, in managed mode, the provider's Objective-C class name
