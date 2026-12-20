@@ -18,13 +18,20 @@ struct TestDir {
     init() throws {
         url = FileManager.default.temporaryDirectory
             .appendingPathComponent("uvpnkit-\(UUID().uuidString)")
-        let fixtures = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!
+        let fixtures = Self.bundle.url(forResource: "Fixtures", withExtension: nil)!
         try FileManager.default.copyItem(at: fixtures, to: url)
         for k in ["nodeA.key", "nodeB.key", "tc.key"] {
             try FileManager.default.setAttributes([.posixPermissions: 0o600],
                                                   ofItemAtPath: path(k))
         }
     }
+
+    /// SwiftPM's resource bundle, or the test bundle an app hosts
+    #if SWIFT_PACKAGE
+    private static var bundle: Bundle { .module }
+    #else
+    private static var bundle: Bundle { Bundle(for: Recorder.self) }
+    #endif
 
     func path(_ name: String) -> String { url.appendingPathComponent(name).path }
 
